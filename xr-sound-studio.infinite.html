@@ -1,0 +1,846 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ECHO · XR Sound Studio</title>
+<style>
+  :root{
+    --paper:#EDEBE5; --paper2:#E2E0D8; --ink:#141414; --dim:#6b6b64;
+    --accent:#FF4A1C; --line:rgba(20,20,20,.14); --line2:rgba(20,20,20,.28);
+    --card:#FBFAF6;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Helvetica Neue",Helvetica,Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;
+     background:linear-gradient(180deg,var(--paper),var(--paper2));
+     color:var(--ink); font-family:var(--sans);}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+  .mono{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);}
+
+  /* ---------- HUD ---------- */
+  .hud{position:fixed;pointer-events:none;z-index:10;}
+  .panel{pointer-events:auto;background:var(--card);border:1px solid var(--line);
+     border-radius:8px;box-shadow:0 8px 30px rgba(20,20,20,.08);}
+
+  /* masthead top-left */
+  #brand{top:20px;left:20px;padding:14px 18px;max-width:340px;}
+  #brand .logo{display:flex;align-items:baseline;gap:10px;}
+  #brand .logo .word{font-weight:800;letter-spacing:-.03em;font-size:22px;line-height:1;}
+  #brand .logo .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);}
+  #brand .rule{height:1px;background:var(--line);margin:11px 0 9px;}
+  #brand p{margin:0;font-size:11.5px;line-height:1.6;color:var(--dim);}
+  #brand p b{color:var(--ink);font-weight:700;}
+
+  /* axis key top-right */
+  #legend{top:20px;right:20px;padding:13px 15px;width:212px;}
+  #legend h4{margin:0 0 11px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--dim);font-weight:600;text-transform:uppercase;}
+  .ax{display:flex;gap:11px;align-items:center;margin:9px 0;font-size:11px;}
+  .ax b{display:inline-flex;width:16px;height:16px;flex:0 0 16px;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;font-weight:700;color:#fff;border-radius:3px;}
+  .ax.x b{background:var(--ink);} .ax.y b{background:var(--ink);} .ax.z b{background:var(--accent);}
+  .ax span{color:var(--ink);font-weight:600;} .ax i{color:var(--dim);font-style:normal;font-weight:400;}
+
+  /* transport top-center */
+  #transport{top:20px;left:50%;transform:translateX(-50%);padding:7px 8px;display:flex;gap:6px;align-items:center;}
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid var(--line2);background:transparent;
+     color:var(--ink);border-radius:6px;padding:9px 13px;font-size:11px;font-weight:600;letter-spacing:.02em;
+     display:inline-flex;gap:7px;align-items:center;transition:.14s;user-select:none;font-family:var(--sans);}
+  .btn:hover{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .btn:active{transform:translateY(1px);}
+  .btn.play{background:var(--accent);border-color:var(--accent);color:#fff;padding:9px 18px;}
+  .btn.play:hover{background:#e63c10;border-color:#e63c10;color:#fff;}
+  .btn.on{background:var(--ink);border-color:var(--ink);color:var(--paper);}
+  .btn .k{font-size:12px;line-height:1;}
+  .tempo{display:flex;align-items:center;gap:8px;padding:0 10px;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;}
+  .tempo input{width:84px;accent-color:var(--accent);}
+  #bpmVal{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700;min-width:56px;letter-spacing:.04em;}
+
+  /* palette bottom */
+  #palette{bottom:20px;left:50%;transform:translateX(-50%);padding:12px 14px 13px;display:flex;flex-direction:column;gap:11px;max-width:min(94vw,880px);}
+  #palette .cap{display:flex;justify-content:space-between;align-items:baseline;gap:16px;}
+  #palette .cap .t{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink);font-weight:600;}
+  #palette .cap .hint{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);}
+  .chips{display:flex;gap:0;flex-wrap:wrap;justify-content:center;border-top:1px solid var(--line);}
+  .chip{pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;
+     width:84px;padding:13px 4px 11px;border-right:1px solid var(--line);background:transparent;
+     transition:.14s;position:relative;}
+  .chip:last-child{border-right:none;}
+  .chip:hover{background:var(--paper);}
+  .chip:active{background:var(--paper2);}
+  .chip .e{font-size:22px;line-height:1;}
+  .chip .n{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);font-weight:600;}
+  .chip .bar{position:absolute;left:0;right:0;bottom:0;height:2px;transform:scaleX(0);transition:.14s;}
+  .chip:hover .bar{transform:scaleX(1);}
+
+  /* selection inspector bottom-left */
+  #inspect{bottom:20px;left:20px;padding:15px 16px 14px;width:230px;display:none;}
+  #inspect .ihead{display:flex;align-items:center;gap:9px;padding-bottom:11px;border-bottom:1px solid var(--line);margin-bottom:12px;}
+  #inspect .ihead .e{font-size:18px;}
+  #inspect .ihead .n{font-weight:700;font-size:14px;letter-spacing:-.01em;}
+  #inspect .ihead .idx{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--dim);}
+  #inspect .big{display:flex;align-items:baseline;gap:8px;margin:2px 0 3px;}
+  #inspect .big b{font-size:34px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;}
+  #inspect .big span{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);}
+  #inspect .row{display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:10px 0 4px;}
+  #inspect .row b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700;}
+  #inspect .meter{height:4px;background:var(--line);overflow:hidden;border-radius:2px;}
+  #inspect .meter i{display:block;height:100%;background:var(--accent);}
+  #inspect .del{margin-top:14px;width:100%;justify-content:center;border-color:var(--line2);color:var(--ink);}
+  #inspect .del:hover{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+  /* counter bottom-right */
+  #stats{bottom:20px;right:20px;padding:12px 15px;text-align:right;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);line-height:1.9;}
+  #stats b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700;}
+  #stats .st{color:var(--accent);}
+
+  /* intro cover */
+  #intro{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:space-between;
+     background:linear-gradient(180deg,var(--paper),var(--paper2));padding:40px 48px;}
+  #intro .top{display:flex;justify-content:space-between;align-items:flex-start;}
+  #intro .top .idx{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);}
+  #intro .top .idx .o{color:var(--accent);}
+  #intro .top .credit{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);text-align:right;line-height:1.7;}
+  #intro .mid{display:flex;flex-direction:column;justify-content:center;flex:1;max-width:1100px;}
+  #intro .mid .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:14px;}
+  #intro h1{margin:0;font-size:clamp(64px,15vw,190px);font-weight:800;letter-spacing:-.05em;line-height:.86;color:var(--ink);}
+  #intro h1 .thin{-webkit-text-stroke:2px var(--ink);color:transparent;}
+  #intro .lede{margin:22px 0 0;font-size:15px;line-height:1.65;color:var(--dim);max-width:520px;}
+  #intro .lede b{color:var(--ink);font-weight:700;}
+  #intro .bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;}
+  .axgrid{display:grid;grid-template-columns:repeat(3,minmax(0,180px));gap:0;border-top:1px solid var(--line2);}
+  .axgrid .c{padding:14px 16px 4px;border-right:1px solid var(--line);}
+  .axgrid .c:last-child{border-right:none;}
+  .axgrid .c .t{font-weight:800;font-size:13px;letter-spacing:-.01em;}
+  .axgrid .c .t .o{color:var(--accent);}
+  .axgrid .c .d{font-size:11px;color:var(--dim);margin-top:7px;line-height:1.5;}
+  #start{font-size:13px;padding:15px 34px;white-space:nowrap;}
+  #intro .foot{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);}
+
+  #toast{position:fixed;top:78px;left:50%;transform:translateX(-50%) translateY(-12px);z-index:40;
+     background:var(--ink);color:var(--paper);border-radius:6px;padding:9px 16px;
+     font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+     opacity:0;transition:.3s;pointer-events:none;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  @media (max-width:760px){
+    #legend{display:none;} #brand{max-width:220px;} #stats{display:none;}
+    .chip{width:60px;} .chip .e{font-size:19px;}
+    #transport{flex-wrap:wrap;justify-content:center;max-width:94vw;}
+    #intro{padding:26px;} .axgrid{grid-template-columns:1fr;}
+    #intro .bottom{flex-direction:column;align-items:stretch;}
+  }
+</style>
+
+<div id="app"></div>
+
+<!-- HUD -->
+<div id="brand" class="hud panel">
+  <div class="logo"><span class="word">ECHO</span><span class="tag">XR Sound Studio</span></div>
+  <div class="rule"></div>
+  <p>일상의 소리를 <b>보고</b>, 수집하고, 공간에서 <b>쌓아</b> 하나의 루프로 완성하는 루프스테이션.</p>
+</div>
+
+<div id="legend" class="hud panel">
+  <h4>Axes / Endless Track</h4>
+  <div class="ax x"><b>X</b><span>시간 <i>· 무한·길이</i></span></div>
+  <div class="ax y"><b>Y</b><span>레이어 <i>· 소리 종류</i></span></div>
+  <div class="ax z"><b>Z</b><span>공간감 <i>· 앞=크게</i></span></div>
+</div>
+
+<div id="transport" class="hud panel">
+  <div class="btn play" id="playBtn"><span class="k">▶</span> PLAY</div>
+  <div class="tempo">Tempo <input id="bpm" type="range" min="60" max="160" value="110"><span id="bpmVal">110 BPM</span></div>
+  <div class="btn" id="beatBtn">Beat 4</div>
+  <div class="btn" id="clearBtn">Clear</div>
+</div>
+
+<div id="palette" class="hud panel">
+  <div class="cap"><span class="t">Sound Library / 사물의 소리</span><span class="hint">Click add · Drag move · Grab ends to resize</span></div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div id="inspect" class="hud panel">
+  <div class="ihead"><span class="e" id="insE">💧</span><span class="n" id="insN">물방울</span><span class="idx" id="insLayer">L1</span></div>
+  <div class="big"><b id="insLen">0.5</b><span>sec · <span id="insBeats">1</span> step</span></div>
+  <div class="row"><span>Start</span><b id="insX">0.0s</b></div>
+  <div class="row"><span>Depth · Volume</span><b id="insVol">80%</b></div>
+  <div class="meter"><i id="insMeter" style="width:80%"></i></div>
+  <div class="btn del" id="delBtn">Delete Block</div>
+</div>
+
+<div id="stats" class="hud panel">
+  Blocks <b id="stBlocks">0</b> / Layers <b id="stLayers">0</b><br>
+  <span class="st" id="stState">Stopped</span>
+</div>
+
+<div id="toast"></div>
+
+<!-- Intro cover -->
+<div id="intro">
+  <div class="top">
+    <div class="idx"><span class="o">01</span> — Loop Station</div>
+    <div class="credit">ECHO<br>XR Sound Studio</div>
+  </div>
+  <div class="mid">
+    <div class="kicker">See · Collect · Compose</div>
+    <h1>ECHO<span class="thin">.</span></h1>
+    <p class="lede">XR 글래스로 수집한 일상의 소리를 <b>4비트 루프</b> 위에 젠가처럼 쌓는 루프스테이션. 기본 비트가 깔려 있어 무엇을 얹어도 항상 노래가 됩니다.</p>
+  </div>
+  <div class="bottom">
+    <div class="axgrid">
+      <div class="c"><div class="t"><span class="o">X</span> · 시간</div><div class="d">4비트 루프. 큐브 끝을 잡아 길이를 늘림.</div></div>
+      <div class="c"><div class="t"><span class="o">Y</span> · 레이어</div><div class="d">수집한 소리가 위로 쌓여 다채로운 합.</div></div>
+      <div class="c"><div class="t"><span class="o">Z</span> · 공간감</div><div class="d">앞으로 끌면 크게, 뒤로 밀면 작게.</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;align-items:flex-end;">
+      <div class="btn play" id="start">Enter Studio &nbsp;→</div>
+      <div class="foot">Headphones recommended</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ============================================================
+   ECHO — XR Sound Studio
+   단일 HTML · Three.js(3D) + Web Audio(합성 사운드)
+   ============================================================ */
+
+/* ---------- 공간 상수 ---------- */
+const X0=-6;                      // 트랙 시작(왼쪽 끝, t=0)
+const STEP_W=1.5;                 // 스텝당 고정 가로 폭 (큐브 크기 일정)
+const SPB=2;                      // 비트당 스텝 수 (8분음표 그리드)
+let   stepsCount=8;               // 현재 트랙 길이(스텝) — 오른쪽으로 무한 확장
+const Z_NEAR=4.2, Z_FAR=-4.2;     // 공간감 축(깊이): near=앞=크게 / far=뒤=작게
+const LAYER_Y0=0.75, LAYER_GAP=1.35; // 레이어(세로) 시작 높이 & 간격
+
+/* ---------- 사운드 라이브러리 (Web Audio 합성) ---------- */
+let actx, masterGain, noiseBuf;
+function ensureAudio(){
+  if(!actx){
+    actx = new (window.AudioContext||window.webkitAudioContext)();
+    masterGain = actx.createGain(); masterGain.gain.value=0.9; masterGain.connect(actx.destination);
+    // 재사용할 화이트노이즈 버퍼
+    const len=actx.sampleRate*1;
+    noiseBuf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=noiseBuf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  }
+  if(actx.state==='suspended') actx.resume();
+}
+const now=()=>actx.currentTime;
+function env(node,g,a,dPeak,rel){ // 간단 게인 엔벨로프
+  const t=now(); const gg=actx.createGain();
+  gg.gain.setValueAtTime(0.0001,t);
+  gg.gain.exponentialRampToValueAtTime(Math.max(g,0.0002),t+a);
+  gg.gain.exponentialRampToValueAtTime(0.0001,t+a+rel);
+  node.connect(gg).connect(masterGain);
+  return {gg,stop:t+a+rel};
+}
+
+const SOUNDS=[
+  {id:'water', name:'물방울', emoji:'💧', color:0x2b7fff, dur:0.22, play(g,dur){
+    const t=now(); const o=actx.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(1300,t); o.frequency.exponentialRampToValueAtTime(430,t+0.13);
+    const {stop}=env(o,g,0.005,g,0.17); o.start(t); o.stop(stop+0.02);
+  }},
+  {id:'key', name:'키보드', emoji:'⌨️', color:0x3a3f4a, dur:0.08, play(g,dur){
+    const t=now();
+    const s=actx.createBufferSource(); s.buffer=noiseBuf;
+    const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2600; bp.Q.value=1.2;
+    const gg=actx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(0.0001,t+0.05);
+    s.connect(bp).connect(gg).connect(masterGain); s.start(t); s.stop(t+0.06);
+    const o=actx.createOscillator(); o.type='square'; o.frequency.value=190;
+    const g2=actx.createGain(); g2.gain.setValueAtTime(g*0.4,t); g2.gain.exponentialRampToValueAtTime(0.0001,t+0.03);
+    o.connect(g2).connect(masterGain); o.start(t); o.stop(t+0.04);
+  }},
+  {id:'door', name:'문', emoji:'🚪', color:0x9c5a2c, dur:0.6, play(g,dur=0.6){
+    const t=now(); const D=clamp(dur,0.25,4);
+    const o=actx.createOscillator(); o.type='sawtooth';
+    o.frequency.setValueAtTime(88,t); o.frequency.linearRampToValueAtTime(150,t+D);
+    const lfo=actx.createOscillator(); lfo.frequency.value=17;
+    const lg=actx.createGain(); lg.gain.value=26; lfo.connect(lg).connect(o.frequency); lfo.start(t); lfo.stop(t+D);
+    const lp=actx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=520;
+    const gg=actx.createGain();
+    gg.gain.setValueAtTime(0.0001,t); gg.gain.linearRampToValueAtTime(g*0.6,t+0.06); gg.gain.linearRampToValueAtTime(0.0001,t+D);
+    o.connect(lp).connect(gg).connect(masterGain); o.start(t); o.stop(t+D+0.02);
+  }},
+  {id:'rain', name:'빗소리', emoji:'🌧️', color:0x139c8a, dur:0.55, play(g,dur=0.55){
+    const t=now(); const D=clamp(dur,0.2,6);
+    const s=actx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+    const hp=actx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=1100;
+    const gg=actx.createGain();
+    gg.gain.setValueAtTime(0.0001,t); gg.gain.linearRampToValueAtTime(g*0.5,t+0.05);
+    gg.gain.setValueAtTime(g*0.5,t+Math.max(0.06,D-0.15)); gg.gain.linearRampToValueAtTime(0.0001,t+D);
+    s.connect(hp).connect(gg).connect(masterGain); s.start(t); s.stop(t+D+0.02);
+  }},
+  {id:'foot', name:'발걸음', emoji:'👣', color:0xff4a1c, dur:0.22, play(g,dur){
+    const t=now(); const o=actx.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(165,t); o.frequency.exponentialRampToValueAtTime(52,t+0.15);
+    const gg=actx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(0.0001,t+0.2);
+    o.connect(gg).connect(masterGain); o.start(t); o.stop(t+0.22);
+    const s=actx.createBufferSource(); s.buffer=noiseBuf;
+    const lp=actx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=380;
+    const g2=actx.createGain(); g2.gain.setValueAtTime(g*0.4,t); g2.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+    s.connect(lp).connect(g2).connect(masterGain); s.start(t); s.stop(t+0.1);
+  }},
+  {id:'bell', name:'종소리', emoji:'🔔', color:0xd99413, dur:1.2, play(g,dur=1.2){
+    const t=now(); const D=clamp(dur,0.4,5);
+    const c=actx.createOscillator(); c.type='sine'; c.frequency.value=520;
+    const m=actx.createOscillator(); m.type='sine'; m.frequency.value=520*2.7;
+    const mg=actx.createGain(); mg.gain.value=340; m.connect(mg).connect(c.frequency); m.start(t); m.stop(t+D);
+    const gg=actx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(0.0001,t+D);
+    c.connect(gg).connect(masterGain); c.start(t); c.stop(t+D+0.05);
+  }},
+  {id:'glass', name:'유리잔', emoji:'🥃', color:0x1499c4, dur:0.5, play(g,dur){
+    const t=now();
+    const o=actx.createOscillator(); o.type='triangle'; o.frequency.value=2150;
+    const o2=actx.createOscillator(); o2.type='sine'; o2.frequency.value=3220;
+    const gg=actx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(0.0001,t+0.5);
+    const g2=actx.createGain(); g2.gain.setValueAtTime(g*0.3,t); g2.gain.exponentialRampToValueAtTime(0.0001,t+0.3);
+    o.connect(gg).connect(masterGain); o2.connect(g2).connect(masterGain);
+    o.start(t);o.stop(t+0.5); o2.start(t);o2.stop(t+0.35);
+  }},
+  {id:'wind', name:'바람', emoji:'💨', color:0x5a63d6, dur:0.85, play(g,dur=0.85){
+    const t=now(); const D=clamp(dur,0.3,6);
+    const s=actx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+    const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=3.5;
+    bp.frequency.setValueAtTime(420,t); bp.frequency.linearRampToValueAtTime(920,t+D*0.5); bp.frequency.linearRampToValueAtTime(320,t+D);
+    const gg=actx.createGain();
+    gg.gain.setValueAtTime(0.0001,t); gg.gain.linearRampToValueAtTime(g*0.6,t+Math.min(0.2,D*0.3));
+    gg.gain.setValueAtTime(g*0.6,t+Math.max(0.21,D-0.2)); gg.gain.linearRampToValueAtTime(0.0001,t+D);
+    s.connect(bp).connect(gg).connect(masterGain); s.start(t); s.stop(t+D+0.02);
+  }},
+];
+const soundById=Object.fromEntries(SOUNDS.map(s=>[s.id,s]));
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+
+/* ============================================================
+   THREE.js 씬
+   ============================================================ */
+let scene,camera,renderer,controls,raycaster,pointer;
+const blocks=[];                    // {mesh, glow, sound, layer}
+const layerIndex={};                // soundId -> layer idx
+const layerPlanes={};               // soundId -> plane mesh
+let playhead, playheadGlow, beatLines=[], gridGroup, keyLight;
+let dragging=null, resizing=null, dragPlane=new THREE.Plane(), dragOffset=new THREE.Vector3(), dragMoved=false;
+let selected=null;
+let handleL, handleR;
+
+function initThree(){
+  const app=document.getElementById('app');
+  scene=new THREE.Scene();
+  scene.fog=new THREE.FogExp2(0xE7E5DF,0.015);
+
+  camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.1,100);
+  camera.position.set(8.5,7.5,11);
+
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  app.appendChild(renderer.domElement);
+
+  controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true; controls.dampingFactor=0.08;
+  controls.target.set(0,1.6,0);
+  controls.minDistance=5; controls.maxDistance=60;
+  controls.maxPolarAngle=Math.PI*0.52;
+  controls.enablePan=true; controls.screenSpacePanning=false;   // 트랙을 따라 이동
+
+  // 조명 (뉴트럴 · 프로덕트 렌더 느낌 · 소프트 섀도우)
+  scene.add(new THREE.HemisphereLight(0xffffff,0xd8d5cd,0.9));
+  scene.add(new THREE.AmbientLight(0xffffff,0.3));
+  keyLight=new THREE.DirectionalLight(0xffffff,0.95);
+  keyLight.position.set(7,15,7); keyLight.castShadow=true;
+  keyLight.shadow.mapSize.set(2048,2048);
+  keyLight.shadow.camera.near=1; keyLight.shadow.camera.far=60;
+  keyLight.shadow.camera.left=-18; keyLight.shadow.camera.right=18;
+  keyLight.shadow.camera.top=18; keyLight.shadow.camera.bottom=-18;
+  keyLight.shadow.bias=-0.0004; keyLight.shadow.radius=7;
+  scene.add(keyLight); scene.add(keyLight.target);
+  const fill=new THREE.DirectionalLight(0xffffff,0.28); fill.position.set(-9,6,-7); scene.add(fill);
+
+  buildStage();
+  initHandles();
+
+  raycaster=new THREE.Raycaster();
+  pointer=new THREE.Vector2();
+
+  addEventListener('resize',onResize);
+  const el=renderer.domElement;
+  el.addEventListener('pointerdown',onDown);
+  el.addEventListener('pointermove',onMove);
+  el.addEventListener('pointerup',onUp);
+  el.addEventListener('dblclick',onDbl);
+
+  animate();
+}
+
+/* --- 바닥 · 재생헤드 (정적) + 그리드(동적 재생성) --- */
+function buildStage(){
+  const D=Z_NEAR-Z_FAR;
+
+  // 바닥: 그림자만 받는 넓은 판 (무한 트랙에서도 그림자가 항상 떨어지도록)
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(600,600), new THREE.ShadowMaterial({opacity:0.16}));
+  floor.rotation.x=-Math.PI/2; floor.position.y=0; floor.receiveShadow=true; scene.add(floor);
+
+  // 그리드는 트랙 길이에 맞춰 다시 그림
+  gridGroup=new THREE.Group(); scene.add(gridGroup);
+  rebuildGrid();
+
+  // 재생헤드 (X를 훑는 오렌지 판 + 바닥 라인)
+  const phGeo=new THREE.PlaneGeometry(D,5.2);
+  const phMat=new THREE.MeshBasicMaterial({color:0xff4a1c,transparent:true,opacity:0.07,side:THREE.DoubleSide,depthWrite:false});
+  playhead=new THREE.Mesh(phGeo,phMat);
+  playhead.rotation.y=Math.PI/2;
+  playhead.position.set(X0,2.5,0);
+  scene.add(playhead);
+  const phLineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,Z_NEAR),new THREE.Vector3(0,0,Z_FAR)]);
+  playheadGlow=new THREE.Line(phLineGeo,new THREE.LineBasicMaterial({color:0xff4a1c}));
+  playheadGlow.position.set(X0,0.02,0);
+  scene.add(playheadGlow);
+}
+
+// 현재 stepsCount에 맞춰 스텝/비트 라인과 Z 가이드를 다시 그림
+function rebuildGrid(){
+  // 이전 그리드 제거
+  while(gridGroup.children.length){
+    const c=gridGroup.children.pop();
+    if(c.geometry) c.geometry.dispose();
+    if(c.material) c.material.dispose();
+    gridGroup.remove(c);
+  }
+  beatLines=[];
+  // 세로 스텝 라인 (X = 시간)
+  for(let i=0;i<=stepsCount;i++){
+    const x=X0 + i*STEP_W;
+    const onBeat=(i%SPB===0);
+    const first=(i===0);
+    const g=new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(x,0,Z_NEAR),new THREE.Vector3(x,0,Z_FAR)
+    ]);
+    const base = first?0.5:(onBeat?0.32:0.09);
+    const l=new THREE.Line(g,new THREE.LineBasicMaterial({
+      color: first?0xff4a1c:0x141414, transparent:true, opacity: base
+    }));
+    gridGroup.add(l);
+    if(onBeat) beatLines.push({line:l, beat:i/SPB, base});
+  }
+  // Z 방향 near/far 가이드 (앞=크게 오렌지, 뒤=작게 흐림) — 트랙 전체 길이
+  [Z_NEAR,0,Z_FAR].forEach((z,idx)=>{
+    const g=new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(X0,0,z),new THREE.Vector3(xEnd(),0,z)
+    ]);
+    const c=idx===0?0xff4a1c:0x141414;
+    gridGroup.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:idx===0?0.4:0.09})));
+  });
+}
+
+function makeLabel(text,color,pos,scale=1){
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=128;
+  const ctx=cv.getContext('2d');
+  ctx.font='600 46px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  // 라이트 배경 가독성: 페이퍼색 헤일로 위에 컬러 텍스트
+  ctx.lineJoin='round'; ctx.lineWidth=8; ctx.strokeStyle='rgba(237,235,229,0.92)';
+  ctx.strokeText(text,256,64);
+  ctx.fillStyle=color; ctx.fillText(text,256,64);
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  sp.scale.set(4*scale,1*scale,1); sp.position.copy(pos);
+  return sp;
+}
+
+/* ---------- 좌표/볼륨/길이 매핑 ---------- */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const BASE=0.9;                       // 큐브 기본 한 변 크기
+const beatW=()=>STEP_W*SPB;           // 한 비트의 가로 폭 (=3, 고정)
+const stepW=()=>STEP_W;               // 한 스텝의 가로 폭(스냅 단위, 고정)
+const trackLen=()=>stepsCount*STEP_W; // 현재 트랙 전체 가로 길이
+const xEnd=()=>X0+trackLen();         // 트랙 오른쪽 끝
+const totalBeats=()=>stepsCount/SPB;  // 현재 루프의 총 비트 수
+// z -> 볼륨(0.08~1) : 앞(Z_NEAR)=1, 뒤(Z_FAR)=0.08
+function zToVol(z){ return clamp(0.08 + (z-Z_FAR)/(Z_NEAR-Z_FAR)*0.92, 0.08, 1); }
+// x -> 타임라인 위치 0~1 (현재 트랙 길이 기준)
+function xToT(x){ return (x-X0)/trackLen(); }
+// 큐브의 가로 길이(len, world) -> 실제 재생 지속시간(초)
+function blockDur(b){ return clamp((b.len/beatW())*(60/bpm), 0.08, 8); }
+// 가장 가까운 스텝 경계로 스냅 (왼쪽 X0 이후 무한, 상한 없음)
+function snapStep(x){
+  const i=Math.round((x-X0)/STEP_W);
+  return X0 + Math.max(0,i)*STEP_W;
+}
+// 트랙을 오른쪽으로 자동 확장: rightX가 들어갈 만큼 스텝을 늘림(+여유)
+function ensureTrack(rightX){
+  const need=Math.ceil((rightX - X0)/STEP_W) + 2;   // 2스텝 여유
+  const rounded=Math.max(8, Math.ceil(need/SPB)*SPB); // 비트 단위로 정렬
+  if(rounded>stepsCount){ stepsCount=rounded; rebuildGrid(); }
+}
+
+/* ---------- 레이어 관리 ---------- */
+function ensureLayer(soundId){
+  if(soundId in layerIndex) return layerIndex[soundId];
+  const idx=Object.keys(layerIndex).length;
+  layerIndex[soundId]=idx;
+  // 레이어 판 (반투명 컬러)
+  const s=soundById[soundId];
+  const plane=new THREE.Mesh(
+    new THREE.PlaneGeometry(400, Z_NEAR-Z_FAR+0.4),
+    new THREE.MeshBasicMaterial({color:s.color,transparent:true,opacity:0.05,side:THREE.DoubleSide,depthWrite:false})
+  );
+  plane.rotation.x=-Math.PI/2;
+  plane.position.set(0, LAYER_Y0+idx*LAYER_GAP-0.35, 0);
+  scene.add(plane);
+  // 레이어 라벨
+  const lbl=makeLabel(s.emoji+' '+s.name, hex(s.color), new THREE.Vector3(X0-1.4, LAYER_Y0+idx*LAYER_GAP, Z_FAR+0.4),1.1);
+  scene.add(lbl);
+  layerPlanes[soundId]={plane,lbl};
+  return idx;
+}
+function layerY(idx){ return LAYER_Y0+idx*LAYER_GAP; }
+
+/* ---------- 블럭 추가 ---------- */
+function addBlock(soundId, x=null, z=2.6, len=null){
+  const s=soundById[soundId];
+  const idx=ensureLayer(soundId);
+  const geo=new THREE.BoxGeometry(BASE,BASE,BASE);
+  const mat=new THREE.MeshStandardMaterial({
+    color:s.color, roughness:0.55, metalness:0.04,
+    emissive:s.color, emissiveIntensity:0, transparent:true, opacity:1
+  });
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.castShadow=true;
+  const L = (len==null) ? beatW() : len;   // 기본 길이 = 1비트
+  if(x===null) x = X0 + L/2;               // 기본 위치: 트랙 맨 앞
+  const cx = Math.max(X0+L/2, x);          // 왼쪽만 제한, 오른쪽은 무한
+  ensureTrack(cx + L/2);                    // 필요하면 트랙 확장
+  mesh.position.set(cx, layerY(idx), z);
+  scene.add(mesh);
+
+  const b={mesh,sound:s,layer:idx,len:L,pulse:0,active:false};
+  mesh.userData.block=b;
+  blocks.push(b);
+  applyTransform(b);
+  updateStats();
+  selectBlock(b);
+  flashPulse(b,0.7);        // 추가 시 살짝 미리듣기
+  ensureAudio(); s.play(zToVol(z)*0.9, blockDur(b));
+  return b;
+}
+
+// 큐브 변형 적용:  X=길이(시간)  ·  Y,Z=깊이(공간감/볼륨)
+function applyTransform(b){
+  const vol=zToVol(b.mesh.position.z);
+  const depth=0.6+vol*0.95;
+  const sx=b.len/BASE;                       // 가로 길이 = 지속시간
+  b.mesh.scale.set(sx, depth, depth);
+  // 뒤로 갈수록 살짝 투명(공간감) — 포그가 원근을 더해줌
+  b.mesh.material.opacity=0.58+vol*0.42;
+  // 평소엔 무광, 재생/펄스 순간에만 발광
+  b.mesh.material.emissiveIntensity=b.pulse*1.3 + (b.active?0.35:0);
+}
+
+function flashPulse(b,amt=1){ b.pulse=Math.max(b.pulse,amt); }
+
+/* ---------- 모서리 그립(끝면 하이라이트) ----------
+   구슬 손잡이 대신 선택된 큐브의 양 끝면을 빛나는 테두리로 강조.
+   실제 리사이즈는 큐브의 끝(모서리 존)을 직접 잡아서 수행. */
+function initHandles(){
+  const geo=new THREE.EdgesGeometry(new THREE.BoxGeometry(0.1,BASE,BASE));
+  const mk=()=>new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xff4a1c,transparent:true,opacity:0.9}));
+  handleL=mk(); handleR=mk();
+  handleL.visible=handleR.visible=false;
+  scene.add(handleL,handleR);
+}
+function updateHandles(){
+  if(!selected){ handleL.visible=handleR.visible=false; return; }
+  const b=selected, y=b.mesh.position.y, z=b.mesh.position.z;
+  const depth=0.6+zToVol(z)*0.95;
+  const pulse=0.55+0.4*Math.abs(Math.sin(performance.now()*0.005));
+  [[-1,handleL],[1,handleR]].forEach(([s,h])=>{
+    h.visible=true;
+    h.position.set(b.mesh.position.x + s*b.len/2, y, z);
+    h.scale.set(1, depth, depth);
+    h.material.opacity=pulse;
+  });
+}
+// 잡은 지점(hitX)이 큐브의 끝(모서리 존)인지 판별 → 'L' / 'R' / null(가운데=이동)
+function edgeGrip(b, hitX){
+  const left=b.mesh.position.x-b.len/2, right=b.mesh.position.x+b.len/2;
+  const zone=clamp(b.len*0.3, 0.25, 0.7);
+  if(hitX-left < zone) return 'L';
+  if(right-hitX < zone) return 'R';
+  return null;
+}
+
+/* ---------- 선택/삭제 ---------- */
+function selectBlock(b){
+  selected=b;
+  const el=document.getElementById('inspect');
+  if(!b){ el.style.display='none'; return; }
+  el.style.display='block';
+  refreshInspector();
+}
+function refreshInspector(){
+  if(!selected) return;
+  const b=selected, s=b.sound, vol=zToVol(b.mesh.position.z);
+  const loopSec=loopDur();
+  const startSec=xToT(b.mesh.position.x-b.len/2)*loopSec;
+  document.getElementById('insE').textContent=s.emoji;
+  document.getElementById('insN').textContent=s.name;
+  document.getElementById('insX').textContent=startSec.toFixed(1)+'s';
+  document.getElementById('insLen').textContent=blockDur(b).toFixed(1);
+  document.getElementById('insBeats').textContent=Math.max(1,Math.round(b.len/stepW()));
+  document.getElementById('insVol').textContent=Math.round(vol*100)+'%';
+  document.getElementById('insMeter').style.width=Math.round(vol*100)+'%';
+  document.getElementById('insLayer').textContent='L'+(b.layer+1);
+}
+function deleteBlock(b){
+  if(!b) return;
+  scene.remove(b.mesh);
+  const i=blocks.indexOf(b); if(i>=0) blocks.splice(i,1);
+  if(selected===b) selectBlock(null);
+  updateStats();
+}
+
+/* ---------- 포인터 인터랙션 ---------- */
+function setPointer(e){
+  pointer.x=(e.clientX/innerWidth)*2-1;
+  pointer.y=-(e.clientY/innerHeight)*2+1;
+}
+function onDown(e){
+  setPointer(e);
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObjects(blocks.map(b=>b.mesh),false);
+  if(!hits.length) return;
+  const hit=hits[0], b=hit.object.userData.block;
+  selectBlock(b);
+  controls.enabled=false; dragMoved=false;
+  dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0), b.mesh.position);
+  // 잡은 지점이 큐브 끝(모서리)이면 리사이즈, 가운데면 이동
+  const grip=edgeGrip(b, hit.point.x);
+  if(grip){
+    resizing=grip;
+  }else{
+    dragging=b;
+    const p=new THREE.Vector3();
+    raycaster.ray.intersectPlane(dragPlane,p);
+    dragOffset.copy(b.mesh.position).sub(p);
+  }
+  flashPulse(b,0.5);
+}
+function onMove(e){
+  if(!dragging && !resizing){ hoverCursor(e); return; }
+  setPointer(e);
+  raycaster.setFromCamera(pointer,camera);
+  const p=new THREE.Vector3();
+  if(!raycaster.ray.intersectPlane(dragPlane,p)) return;
+
+  if(resizing){                       // 큐브 모서리를 잡아 직접 늘리고/줄이기 (오른쪽 무한)
+    const b=selected;
+    let left=b.mesh.position.x-b.len/2, right=b.mesh.position.x+b.len/2;
+    const MINL=stepW();
+    if(resizing==='L') left=Math.min(Math.max(p.x, X0), right-MINL);
+    else               right=Math.max(p.x, left+MINL);
+    b.len=right-left;
+    b.mesh.position.x=(left+right)/2;
+    ensureTrack(right);
+    applyTransform(b); refreshInspector(); dragMoved=true;
+    return;
+  }
+  // 본체 이동 (X=시간, Z=공간감). 길이는 유지. 왼쪽만 제한, 오른쪽 무한
+  p.add(dragOffset);
+  const half=dragging.len/2;
+  dragging.mesh.position.x=Math.max(X0+half, p.x);
+  dragging.mesh.position.z=clamp(p.z, Z_FAR, Z_NEAR);
+  ensureTrack(dragging.mesh.position.x+half);
+  applyTransform(dragging); refreshInspector(); dragMoved=true;
+}
+// 드래그 중이 아닐 때: 끝=리사이즈 커서, 가운데=이동 커서
+function hoverCursor(e){
+  setPointer(e);
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObjects(blocks.map(b=>b.mesh),false);
+  let cur='default';
+  if(hits.length){
+    const b=hits[0].object.userData.block;
+    cur = edgeGrip(b, hits[0].point.x) ? 'ew-resize' : 'grab';
+  }
+  renderer.domElement.style.cursor=cur;
+}
+function onUp(){
+  if(resizing){
+    const b=selected;
+    let left=snapStep(b.mesh.position.x-b.len/2);
+    let right=snapStep(b.mesh.position.x+b.len/2);
+    if(right-left < stepW()*0.9) right=left+stepW();   // 최소 1스텝
+    left=Math.max(left,X0);                            // 왼쪽만 제한
+    b.len=right-left; b.mesh.position.x=(left+right)/2;
+    ensureTrack(right);
+    applyTransform(b); refreshInspector();
+    if(dragMoved){ ensureAudio(); b.sound.play(zToVol(b.mesh.position.z)*0.9, blockDur(b)); flashPulse(b,0.8); }
+  }else if(dragging){
+    // 시작 지점(왼쪽 끝)을 스텝 그리드에 스냅, 길이 유지
+    let left=Math.max(snapStep(dragging.mesh.position.x-dragging.len/2), X0);
+    dragging.mesh.position.x=left+dragging.len/2;
+    ensureTrack(dragging.mesh.position.x+dragging.len/2);
+    applyTransform(dragging);
+    if(dragMoved){ ensureAudio(); dragging.sound.play(zToVol(dragging.mesh.position.z)*0.9, blockDur(dragging)); flashPulse(dragging,0.8); }
+    refreshInspector();
+  }
+  dragging=null; resizing=null; controls.enabled=true;
+}
+function onDbl(e){
+  setPointer(e);
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObjects(blocks.map(b=>b.mesh),false);
+  if(hits.length) deleteBlock(hits[0].object.userData.block);
+}
+
+/* ---------- 재생 엔진 ---------- */
+let playing=false, playStartT=0, lastT=0, bpm=110;
+function loopDur(){ return totalBeats()*(60/bpm); }
+function togglePlay(){
+  playing=!playing;
+  const btn=document.getElementById('playBtn');
+  if(playing){
+    ensureAudio();
+    playStartT=performance.now()/1000; lastT=0;
+    btn.classList.add('on'); btn.innerHTML='<span class="k">■</span> STOP';
+    document.getElementById('stState').textContent='Playing ♪';
+  }else{
+    btn.classList.remove('on'); btn.innerHTML='<span class="k">▶</span> PLAY';
+    document.getElementById('stState').textContent='Stopped';
+    for(const b of blocks) b.active=false;
+    for(const bl of beatLines) bl.line.material.opacity=bl.base;
+  }
+}
+function tickPlayback(){
+  if(!playing) return;
+  const dur=loopDur();
+  const el=(performance.now()/1000 - playStartT)%dur;
+  const t=el/dur;                     // 0~1
+  const x=X0 + t*trackLen();
+  playhead.position.x=x; playheadGlow.position.x=x;
+
+  // 비트 라인 메트로놈 반짝임 (비트 간격 기준)
+  const tb=totalBeats();
+  for(const bl of beatLines){
+    const bt=bl.beat/tb;
+    let d=Math.abs(t-bt); d=Math.min(d,1-d);   // 루프 프랙션 거리
+    const dBeats=d*tb;                          // 비트 단위 거리
+    bl.line.material.opacity = bl.base + Math.max(0, 1-dBeats*3)*0.55;
+  }
+
+  // 재생헤드가 블럭의 '시작 지점(왼쪽 끝)'을 지날 때 발동, 길이만큼 지속
+  const wrapped = t < lastT;
+  for(const b of blocks){
+    const leftT=xToT(b.mesh.position.x-b.len/2);
+    const rightT=xToT(b.mesh.position.x+b.len/2);
+    const crossed = wrapped ? (leftT>lastT || leftT<=t) : (leftT>lastT && leftT<=t);
+    if(crossed){
+      b.sound.play(zToVol(b.mesh.position.z), blockDur(b));
+      flashPulse(b,1);
+    }
+    b.active = (t>=leftT && t<=rightT);   // 재생헤드가 큐브 구간 안에 있으면 발광
+  }
+  lastT=t;
+}
+
+/* ---------- 루프 ---------- */
+function animate(){
+  requestAnimationFrame(animate);
+  tickPlayback();
+  // 펄스 감쇠 + 발광/스케일 갱신 (회전 없음)
+  for(const b of blocks){
+    if(b.pulse>0) b.pulse=Math.max(0,b.pulse-0.045);
+    applyTransform(b);
+  }
+  updateHandles();
+  const ph=0.1+0.06*Math.sin(performance.now()*0.006);
+  playhead.material.opacity= playing?0.22:ph;
+  controls.update();
+  // 조명·그림자 카메라를 시선 중심 X로 따라가게 → 무한 트랙에서도 그림자 선명
+  if(keyLight){
+    const cx=controls.target.x;
+    keyLight.position.x=cx+7; keyLight.target.position.set(cx,0,0); keyLight.target.updateMatrixWorld();
+  }
+  renderer.render(scene,camera);
+}
+function onResize(){
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+
+/* ---------- 통계/토스트 ---------- */
+function updateStats(){
+  document.getElementById('stBlocks').textContent=blocks.length;
+  document.getElementById('stLayers').textContent=Object.keys(layerIndex).length;
+}
+let toastTimer;
+function toast(msg){
+  const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),1600);
+}
+
+/* ============================================================
+   UI 바인딩
+   ============================================================ */
+function buildChips(){
+  const wrap=document.getElementById('chips');
+  SOUNDS.forEach(s=>{
+    const c=document.createElement('div'); c.className='chip';
+    c.innerHTML=`<div class="e">${s.emoji}</div><div class="n">${s.name}</div><div class="bar" style="background:${hex(s.color)}"></div>`;
+    c.onclick=()=>{ ensureAudio(); addBlock(s.id); toast(`${s.emoji} ${s.name} 블럭 추가 · 드래그로 배치`); };
+    wrap.appendChild(c);
+  });
+}
+function bindUI(){
+  document.getElementById('playBtn').onclick=togglePlay;
+  document.getElementById('clearBtn').onclick=()=>{
+    if(!blocks.length) return;
+    [...blocks].forEach(deleteBlock);
+    stepsCount=8; rebuildGrid();   // 트랙 길이도 기본으로 리셋
+    toast('전체 삭제됨');
+  };
+  document.getElementById('beatBtn').onclick=()=>{
+    [...blocks].forEach(deleteBlock);
+    ensureAudio(); seedFoundation();
+  };
+  document.getElementById('delBtn').onclick=()=>deleteBlock(selected);
+  const bpmEl=document.getElementById('bpm');
+  bpmEl.oninput=()=>{ bpm=+bpmEl.value; document.getElementById('bpmVal').textContent=bpm+' BPM'; };
+  addEventListener('keydown',e=>{
+    if(e.code==='Space'){ e.preventDefault(); togglePlay(); }
+    if((e.code==='Delete'||e.code==='Backspace') && selected) deleteBlock(selected);
+  });
+  document.getElementById('start').onclick=()=>{
+    ensureAudio();
+    document.getElementById('intro').style.display='none';
+    seedFoundation();   // 기본 4비트 루프를 깔고 시작
+  };
+}
+
+// 기본 4비트 루프 그루브: 킥(four-on-floor) + 오프비트 하이햇
+// 이 위에 어떤 소리를 얹어도 그리드에 스냅돼 항상 노래가 됨
+function seedFoundation(){
+  stepsCount=8; rebuildGrid();          // 트랙을 기본 4비트로 초기화
+  // put(소리, 시작스텝, z=공간감, 길이스텝)
+  const put=(id,step,z,lenSteps=1)=>{
+    const len=lenSteps*STEP_W;
+    const start=X0+step*STEP_W;
+    return addBlock(id, start+len/2, z, len);
+  };
+  for(let b=0;b<4;b++) put('foot', b*SPB, 3.4, 1);   // 4비트 킥(앞=크게)
+  for(let s=1;s<8;s+=2) put('key', s, 0.2, 1);       // 오프비트 하이햇(중간)
+  selectBlock(null);
+  toast('4비트 루프가 깔렸어요 · 소리를 얹으면 항상 노래가 됩니다 ♪');
+}
+
+/* ---------- 부팅 ---------- */
+initThree();
+buildChips();
+bindUI();
+</script>
